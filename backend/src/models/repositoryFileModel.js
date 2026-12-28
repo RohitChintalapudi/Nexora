@@ -20,6 +20,26 @@ export const RepositoryFileModel = {
   },
 
   /**
+   * Zero-retention cleanup: clear raw file content from PostgreSQL after analysis
+   * while preserving file metadata (path, language, size) for symbol/route references.
+   * @param {number|string} repositoryId
+   * @param {number|string} userId
+   * @returns {Promise<void>}
+   */
+  async clearContentByRepositoryId(repositoryId, userId) {
+    const sql = getSQL();
+    if (!sql) throw new Error('Database not connected. Please check DATABASE_URL.');
+
+    await sql`
+      UPDATE repository_files
+      SET content = NULL, updated_at = CURRENT_TIMESTAMP
+      WHERE repository_id = ${repositoryId}
+        AND user_id = ${userId}
+        AND content IS NOT NULL;
+    `;
+  },
+
+  /**
    * Batch upsert file records for a repository
    * @param {number|string} repositoryId
    * @param {number|string} userId

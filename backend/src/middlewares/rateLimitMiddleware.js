@@ -91,7 +91,13 @@ export const githubLimiter = createRateLimiter({
 });
 
 export const analysisLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5,
+  message: 'Analysis request rate limit reached. Please wait a few minutes before starting another analysis.'
+});
+
+export const chatLimiter = createRateLimiter({
   windowMs: 5 * 60 * 1000, // 5 minutes
-  max: 15,
-  message: 'Analysis request rate limit reached. Please wait a few minutes.'
+  max: 20,
+  message: 'AI chat rate limit reached. Please wait a few minutes before sending more questions.'
 });
