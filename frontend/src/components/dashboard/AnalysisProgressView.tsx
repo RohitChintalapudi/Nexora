@@ -29,12 +29,12 @@ import {
   FileText,
   Activity,
   ArrowRight,
-  Clock,
   Gauge
 } from 'lucide-react';
 import type { SavedRepository } from '../../hooks/useRepositories';
 import type { AnalysisJob, AnalysisStage } from '../../hooks/useAnalysisJob';
 import { TextShimmer } from '../motion/text-shimmer';
+import { AgentProgress } from '@/components/agents/loading-states/agent-progress';
 
 interface AnalysisProgressViewProps {
   repository: SavedRepository;
@@ -142,7 +142,7 @@ const STAGES: StageStep[] = [
     id: 'stage-13',
     stageKey: 'GENERATING_EMBEDDINGS',
     title: 'Generating Vector Embeddings',
-    description: 'Batch-producing 384-dimensional dense vector embeddings with Xenova/all-MiniLM-L6-v2',
+    description: 'Batch-producing 768-dimensional dense vector embeddings with Gemini gemini-embedding-2',
     icon: Zap
   },
   {
@@ -275,22 +275,6 @@ const STAGE_WEIGHTS: Record<AnalysisStage, number> = {
 
 const TOTAL_BASELINE_WEIGHT = STAGES.slice(0, 21).reduce((sum, s) => sum + (STAGE_WEIGHTS[s.stageKey] || 3), 0);
 
-// Helper to format seconds to mm:ss format
-function formatMinutesSeconds(totalSeconds: number): string {
-  const m = Math.floor(totalSeconds / 60);
-  const s = Math.floor(totalSeconds % 60);
-  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-}
-
-// Helper to format remaining time nicely (e.g. "~35s", "~1m 10s", "Finishing touches...")
-function formatRemainingTime(seconds: number): string {
-  if (seconds <= 2) return 'Finishing touches...';
-  if (seconds < 60) return `~${seconds}s remaining`;
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return s > 0 ? `~${m}m ${s}s remaining` : `~${m}m remaining`;
-}
-
 // Helper to format full duration nicely (e.g. "47 seconds", "1m 12s")
 function formatDuration(seconds: number): string {
   if (seconds < 60) return `${seconds} seconds`;
@@ -298,107 +282,6 @@ function formatDuration(seconds: number): string {
   const s = seconds % 60;
   return s > 0 ? `${m}m ${s}s` : `${m} minutes`;
 }
-
-/**
- * Animated Twisting Hourglass with trickling sand particles & smooth continuous 180° flip
- */
-const TwistingHourglass: React.FC<{ size?: number; className?: string }> = ({ size = 20, className = '' }) => {
-  return (
-    <div className={`relative inline-flex items-center justify-center shrink-0 ${className}`} style={{ width: size, height: size }}>
-      <svg
-        viewBox="0 0 24 24"
-        width={size}
-        height={size}
-        className="animate-hourglass-twist"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <style>{`
-          @keyframes hourglass-spin-twist {
-            0% { transform: rotate(0deg); }
-            38% { transform: rotate(0deg); }
-            50% { transform: rotate(180deg); }
-            88% { transform: rotate(180deg); }
-            100% { transform: rotate(360deg); }
-          }
-          @keyframes sand-trickle {
-            0% { stroke-dashoffset: 0; opacity: 1; }
-            50% { stroke-dashoffset: -8; opacity: 0.9; }
-            100% { stroke-dashoffset: -16; opacity: 1; }
-          }
-          @keyframes sand-top-drain {
-            0% { transform: scaleY(1); opacity: 1; }
-            38% { transform: scaleY(0.2); opacity: 0.9; }
-            48% { transform: scaleY(0); opacity: 0.5; }
-            52% { transform: scaleY(0); opacity: 0.5; }
-            60% { transform: scaleY(0.9); opacity: 1; }
-            100% { transform: scaleY(1); opacity: 1; }
-          }
-          @keyframes sand-bottom-fill {
-            0% { transform: scaleY(0.15); opacity: 0.7; }
-            38% { transform: scaleY(1); opacity: 1; }
-            48% { transform: scaleY(1); opacity: 1; }
-            52% { transform: scaleY(0); opacity: 0.4; }
-            88% { transform: scaleY(0.15); opacity: 0.7; }
-            100% { transform: scaleY(0.15); opacity: 0.7; }
-          }
-          .animate-hourglass-twist {
-            animation: hourglass-spin-twist 4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-            transform-origin: 12px 12px;
-          }
-          .animate-sand-drip {
-            stroke-dasharray: 3 2;
-            animation: sand-trickle 0.8s linear infinite;
-          }
-          .animate-top-sand-drain {
-            transform-origin: 12px 10px;
-            animation: sand-top-drain 4s ease-in-out infinite;
-          }
-          .animate-bottom-sand-fill {
-            transform-origin: 12px 21px;
-            animation: sand-bottom-fill 4s ease-in-out infinite;
-          }
-        `}</style>
-
-        {/* Outer Hourglass Frame */}
-        <path
-          d="M5 3h14M5 21h14M6 3v3.5c0 2 1.5 3.5 3 4.5v2c-1.5 1-3 2.5-3 4.5V21M18 3v3.5c0 2-1.5 3.5-3 4.5v2c1.5 1 3 2.5 3 4.5V21"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-blue-600"
-        />
-
-        {/* Top Sand Reservoir (Draining) */}
-        <path
-          d="M7.8 6.5h8.4c-.6 1.8-2.2 2.8-4.2 3.2-2-.4-3.6-1.4-4.2-3.2z"
-          fill="currentColor"
-          className="text-blue-500 animate-top-sand-drain"
-        />
-
-        {/* Trickling Sand Droplets in Center Neck */}
-        <line
-          x1="12"
-          y1="10"
-          x2="12"
-          y2="15"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          className="text-blue-400 animate-sand-drip"
-        />
-
-        {/* Bottom Sand Reservoir (Filling) */}
-        <path
-          d="M7.8 20.5h8.4c-.6-1.8-2.2-2.8-4.2-3.2-2 .4-3.6 1.4-4.2 3.2z"
-          fill="currentColor"
-          className="text-blue-500 animate-bottom-sand-fill"
-        />
-      </svg>
-    </div>
-  );
-};
 
 export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
   repository,
@@ -496,22 +379,6 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
   }
 
   // Adaptive Estimation Velocity (Observed progress rate)
-  const remainingWeight = Math.max(0, TOTAL_BASELINE_WEIGHT - totalProgressWeightSoFar);
-  
-  let speedFactor = 1.0;
-  if (elapsedSeconds > 4 && totalProgressWeightSoFar > 4) {
-    speedFactor = totalProgressWeightSoFar / elapsedSeconds;
-    // Bound speed factor between 0.4x and 2.5x to prevent erratic estimates
-    speedFactor = Math.min(2.5, Math.max(0.4, speedFactor));
-  }
-
-  // Estimated Remaining Seconds
-  const estimatedRemainingSeconds = isCompleted
-    ? 0
-    : isFailed
-      ? 0
-      : Math.max(2, Math.round(remainingWeight / speedFactor));
-
   // Active step details
   const activeStep = STAGES.find(s => s.stageKey === currentStage) || STAGES[0];
 
@@ -634,49 +501,15 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
               </div>
             </div>
 
-            {/* Right: Live Elapsed & Estimated Timer Cards */}
-            <div className="flex items-center gap-2.5 sm:self-center shrink-0">
-              
-              {/* Elapsed Timer */}
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs text-slate-700">
-                <Clock className="w-3.5 h-3.5 text-slate-500" />
-                <div className="flex flex-col">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-none">
-                    Elapsed
-                  </span>
-                  <span className="text-xs font-mono font-extrabold text-slate-900">
-                    {formatMinutesSeconds(elapsedSeconds)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Estimated Time Remaining (or Total Time if completed) */}
-              {isCompleted ? (
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 shadow-2xs">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
-                  <div className="flex flex-col">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-600 leading-none">
-                      Finished In
-                    </span>
-                    <span className="text-xs font-mono font-extrabold text-emerald-950">
-                      {formatDuration(elapsedSeconds)}
-                    </span>
-                  </div>
-                </div>
-              ) : isRunning ? (
-                <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-900 shadow-2xs">
-                  <TwistingHourglass size={20} />
-                  <div className="flex flex-col">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-blue-600 leading-none">
-                      Est. Time
-                    </span>
-                    <span className="text-xs font-mono font-extrabold text-blue-950">
-                      {formatRemainingTime(estimatedRemainingSeconds)}
-                    </span>
-                  </div>
-                </div>
-              ) : null}
-
+            {/* Right: Clean AgentProgress Timer */}
+            <div className="flex items-center sm:self-center shrink-0">
+              <AgentProgress
+                label={isCompleted ? 'Completed' : isFailed ? 'Stopped' : 'Analyzing'}
+                initialSeconds={elapsedSeconds}
+                isRunning={isRunning}
+                isCompleted={isCompleted}
+                className="text-base"
+              />
             </div>
           </div>
 

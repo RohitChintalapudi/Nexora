@@ -48,7 +48,7 @@ export class GeminiEmbeddingProvider extends BaseEmbeddingProvider {
 
     const response = await ai.models.embedContent({
       model: this.modelName,
-      contents: cleanTexts,
+      contents: cleanTexts.map((text) => ({ parts: [{ text }] })),
       config: {
         outputDimensionality: this.dimension,
         taskType: 'RETRIEVAL_DOCUMENT'
