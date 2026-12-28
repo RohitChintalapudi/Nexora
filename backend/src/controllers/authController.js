@@ -19,7 +19,7 @@ const generateToken = (id, authProvider = 'email') => {
   return jwt.sign(
     { id, authProvider },
     jwtSecret,
-    { expiresIn: '30d' }
+    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
 };
 
