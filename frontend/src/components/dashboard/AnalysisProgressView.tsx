@@ -28,13 +28,12 @@ import {
   Workflow,
   FileText,
   Activity,
-  ArrowRight,
-  Clock,
-  Gauge
+  ArrowRight
 } from 'lucide-react';
 import type { SavedRepository } from '../../hooks/useRepositories';
 import type { AnalysisJob, AnalysisStage } from '../../hooks/useAnalysisJob';
 import { TextShimmer } from '../motion/text-shimmer';
+import { AgentProgress } from '@/components/agents/loading-states/agent-progress';
 
 interface AnalysisProgressViewProps {
   repository: SavedRepository;
@@ -142,7 +141,7 @@ const STAGES: StageStep[] = [
     id: 'stage-13',
     stageKey: 'GENERATING_EMBEDDINGS',
     title: 'Generating Vector Embeddings',
-    description: 'Batch-producing 384-dimensional dense vector embeddings with Xenova/all-MiniLM-L6-v2',
+    description: 'Batch-producing 768-dimensional dense vector embeddings with Gemini gemini-embedding-2',
     icon: Zap
   },
   {
@@ -207,6 +206,58 @@ const STAGES: StageStep[] = [
     title: 'Full Repository Intelligence Ready',
     description: 'Codebase intelligence graph, vector search, and AI analysis completed successfully',
     icon: CheckCheck
+  }
+];
+
+interface PipelinePhase {
+  id: string;
+  title: string;
+  description: string;
+  icon: React.ElementType;
+  minOrder: number;
+  maxOrder: number;
+}
+
+const PIPELINE_PHASES: PipelinePhase[] = [
+  {
+    id: 'phase-1',
+    title: 'Fetching & Filtering Codebase',
+    description: 'Downloading repository archive, filtering .gitignore/binary files, and indexing structure',
+    icon: GitBranch,
+    minOrder: 1,
+    maxOrder: 5
+  },
+  {
+    id: 'phase-2',
+    title: 'AST Parsing & Dependency Graph',
+    description: 'Extracting symbols, resolving imports, detecting API routes, and mapping architecture',
+    icon: Network,
+    minOrder: 6,
+    maxOrder: 11
+  },
+  {
+    id: 'phase-3',
+    title: 'Semantic Chunking & Vector Indexing',
+    description: 'Chunking code and generating 768-dim Gemini embeddings in pgvector',
+    icon: Zap,
+    minOrder: 12,
+    maxOrder: 14
+  },
+  {
+    id: 'phase-4',
+    title: 'AI Architecture Synthesis',
+    description: 'Synthesizing tech stack, architecture layers, modules, and app flow with Groq LLM',
+    icon: Bot,
+    minOrder: 15,
+    maxOrder: 20
+  },
+  {
+    id: 'phase-5',
+    title: 'Finalizing Intelligence',
+    description: 'Validating analysis schemas, clearing raw file cache, and saving results',
+    icon: CheckCheck,
+    minOrder: 21,
+    maxOrder: 22
   }
 ];
 
@@ -275,22 +326,6 @@ const STAGE_WEIGHTS: Record<AnalysisStage, number> = {
 
 const TOTAL_BASELINE_WEIGHT = STAGES.slice(0, 21).reduce((sum, s) => sum + (STAGE_WEIGHTS[s.stageKey] || 3), 0);
 
-// Helper to format seconds to mm:ss format
-function formatMinutesSeconds(totalSeconds: number): string {
-  const m = Math.floor(totalSeconds / 60);
-  const s = Math.floor(totalSeconds % 60);
-  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-}
-
-// Helper to format remaining time nicely (e.g. "~35s", "~1m 10s", "Finishing touches...")
-function formatRemainingTime(seconds: number): string {
-  if (seconds <= 2) return 'Finishing touches...';
-  if (seconds < 60) return `~${seconds}s remaining`;
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return s > 0 ? `~${m}m ${s}s remaining` : `~${m}m remaining`;
-}
-
 // Helper to format full duration nicely (e.g. "47 seconds", "1m 12s")
 function formatDuration(seconds: number): string {
   if (seconds < 60) return `${seconds} seconds`;
@@ -298,107 +333,6 @@ function formatDuration(seconds: number): string {
   const s = seconds % 60;
   return s > 0 ? `${m}m ${s}s` : `${m} minutes`;
 }
-
-/**
- * Animated Twisting Hourglass with trickling sand particles & smooth continuous 180° flip
- */
-const TwistingHourglass: React.FC<{ size?: number; className?: string }> = ({ size = 20, className = '' }) => {
-  return (
-    <div className={`relative inline-flex items-center justify-center shrink-0 ${className}`} style={{ width: size, height: size }}>
-      <svg
-        viewBox="0 0 24 24"
-        width={size}
-        height={size}
-        className="animate-hourglass-twist"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <style>{`
-          @keyframes hourglass-spin-twist {
-            0% { transform: rotate(0deg); }
-            38% { transform: rotate(0deg); }
-            50% { transform: rotate(180deg); }
-            88% { transform: rotate(180deg); }
-            100% { transform: rotate(360deg); }
-          }
-          @keyframes sand-trickle {
-            0% { stroke-dashoffset: 0; opacity: 1; }
-            50% { stroke-dashoffset: -8; opacity: 0.9; }
-            100% { stroke-dashoffset: -16; opacity: 1; }
-          }
-          @keyframes sand-top-drain {
-            0% { transform: scaleY(1); opacity: 1; }
-            38% { transform: scaleY(0.2); opacity: 0.9; }
-            48% { transform: scaleY(0); opacity: 0.5; }
-            52% { transform: scaleY(0); opacity: 0.5; }
-            60% { transform: scaleY(0.9); opacity: 1; }
-            100% { transform: scaleY(1); opacity: 1; }
-          }
-          @keyframes sand-bottom-fill {
-            0% { transform: scaleY(0.15); opacity: 0.7; }
-            38% { transform: scaleY(1); opacity: 1; }
-            48% { transform: scaleY(1); opacity: 1; }
-            52% { transform: scaleY(0); opacity: 0.4; }
-            88% { transform: scaleY(0.15); opacity: 0.7; }
-            100% { transform: scaleY(0.15); opacity: 0.7; }
-          }
-          .animate-hourglass-twist {
-            animation: hourglass-spin-twist 4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-            transform-origin: 12px 12px;
-          }
-          .animate-sand-drip {
-            stroke-dasharray: 3 2;
-            animation: sand-trickle 0.8s linear infinite;
-          }
-          .animate-top-sand-drain {
-            transform-origin: 12px 10px;
-            animation: sand-top-drain 4s ease-in-out infinite;
-          }
-          .animate-bottom-sand-fill {
-            transform-origin: 12px 21px;
-            animation: sand-bottom-fill 4s ease-in-out infinite;
-          }
-        `}</style>
-
-        {/* Outer Hourglass Frame */}
-        <path
-          d="M5 3h14M5 21h14M6 3v3.5c0 2 1.5 3.5 3 4.5v2c-1.5 1-3 2.5-3 4.5V21M18 3v3.5c0 2-1.5 3.5-3 4.5v2c1.5 1 3 2.5 3 4.5V21"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="text-blue-600"
-        />
-
-        {/* Top Sand Reservoir (Draining) */}
-        <path
-          d="M7.8 6.5h8.4c-.6 1.8-2.2 2.8-4.2 3.2-2-.4-3.6-1.4-4.2-3.2z"
-          fill="currentColor"
-          className="text-blue-500 animate-top-sand-drain"
-        />
-
-        {/* Trickling Sand Droplets in Center Neck */}
-        <line
-          x1="12"
-          y1="10"
-          x2="12"
-          y2="15"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          className="text-blue-400 animate-sand-drip"
-        />
-
-        {/* Bottom Sand Reservoir (Filling) */}
-        <path
-          d="M7.8 20.5h8.4c-.6-1.8-2.2-2.8-4.2-3.2-2 .4-3.6 1.4-4.2 3.2z"
-          fill="currentColor"
-          className="text-blue-500 animate-bottom-sand-fill"
-        />
-      </svg>
-    </div>
-  );
-};
 
 export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
   repository,
@@ -496,24 +430,12 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
   }
 
   // Adaptive Estimation Velocity (Observed progress rate)
-  const remainingWeight = Math.max(0, TOTAL_BASELINE_WEIGHT - totalProgressWeightSoFar);
-  
-  let speedFactor = 1.0;
-  if (elapsedSeconds > 4 && totalProgressWeightSoFar > 4) {
-    speedFactor = totalProgressWeightSoFar / elapsedSeconds;
-    // Bound speed factor between 0.4x and 2.5x to prevent erratic estimates
-    speedFactor = Math.min(2.5, Math.max(0.4, speedFactor));
-  }
-
-  // Estimated Remaining Seconds
-  const estimatedRemainingSeconds = isCompleted
-    ? 0
-    : isFailed
-      ? 0
-      : Math.max(2, Math.round(remainingWeight / speedFactor));
-
-  // Active step details
-  const activeStep = STAGES.find(s => s.stageKey === currentStage) || STAGES[0];
+  // Active 5-phase summary for Apple-style deck
+  const activePhaseIdx = PIPELINE_PHASES.findIndex(
+    (p) => currentStageIndex >= p.minOrder && currentStageIndex <= p.maxOrder
+  );
+  const currentPhaseNumber = isCompleted ? 5 : activePhaseIdx >= 0 ? activePhaseIdx + 1 : 1;
+  const activePhase = PIPELINE_PHASES[currentPhaseNumber - 1] || PIPELINE_PHASES[0];
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in duration-200">
@@ -594,127 +516,86 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
           </div>
         </div>
 
-        {/* Real-time Dynamic Progress & Estimated Timer Dashboard */}
-        <div className="rounded-2xl border border-slate-200/80 bg-gradient-to-b from-slate-50/80 to-white p-5 space-y-4 shadow-2xs">
+        {/* Apple-style Minimal Progress Deck */}
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 space-y-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           
-          {/* Top Timer Metrics Row */}
+          {/* Top Metrics Row */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             
-            {/* Left: Current Step & Percentage */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-600 text-white font-extrabold text-sm flex items-center justify-center shadow-md shadow-blue-500/20">
+            {/* Left: Current Step (out of 5) & Percentage */}
+            <div className="flex items-center gap-3.5">
+              <div
+                className={`w-10 h-10 rounded-full font-semibold text-xs tabular-nums flex items-center justify-center shrink-0 transition-colors ${
+                  isCompleted
+                    ? 'bg-emerald-600 text-white'
+                    : isFailed
+                      ? 'bg-red-600 text-white'
+                      : 'bg-slate-900 text-white'
+                }`}
+              >
                 {isCompleted ? (
-                  <Check className="w-5 h-5 stroke-[3]" />
+                  <Check className="w-4.5 h-4.5 stroke-[2.5]" />
                 ) : (
                   <span>{progressPercentage}%</span>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
-                    {isCompleted 
-                      ? 'Analysis Completed Successfully' 
-                      : isFailed 
-                        ? 'Analysis Interrupted' 
-                        : (
-                          <>
-                            Step {Math.min(22, Math.max(1, currentStageIndex))} of 22:{' '}
-                            <TextShimmer duration={2.2} baseColor="rgba(15, 23, 42, 0.45)" highlightColor="#0f172a">
-                              {activeStep.title}
-                            </TextShimmer>
-                          </>
-                        )}
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {isCompleted ? '5 of 5' : `Step ${currentPhaseNumber} of 5`}
+                  </span>
+                  <span className="text-slate-300">·</span>
+                  <h3 className="text-sm font-semibold text-slate-900 tracking-tight truncate">
+                    {isCompleted
+                      ? 'Analysis Complete'
+                      : isFailed
+                        ? 'Analysis Interrupted'
+                        : activePhase.title}
                   </h3>
                 </div>
-                <p className="text-[11px] text-slate-500 line-clamp-1">
-                  {isCompleted 
-                    ? 'All symbols, graph relationships, vector embeddings & AI models ready.'
-                    : activeStep.description}
+                <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">
+                  {isCompleted
+                    ? 'All symbols, dependency graphs, embeddings, and AI insights are ready.'
+                    : activePhase.description}
                 </p>
               </div>
             </div>
 
-            {/* Right: Live Elapsed & Estimated Timer Cards */}
-            <div className="flex items-center gap-2.5 sm:self-center shrink-0">
-              
-              {/* Elapsed Timer */}
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200/90 shadow-2xs text-slate-700">
-                <Clock className="w-3.5 h-3.5 text-slate-500" />
-                <div className="flex flex-col">
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 leading-none">
-                    Elapsed
-                  </span>
-                  <span className="text-xs font-mono font-extrabold text-slate-900">
-                    {formatMinutesSeconds(elapsedSeconds)}
-                  </span>
-                </div>
-              </div>
-
-              {/* Estimated Time Remaining (or Total Time if completed) */}
-              {isCompleted ? (
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 shadow-2xs">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
-                  <div className="flex flex-col">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-600 leading-none">
-                      Finished In
-                    </span>
-                    <span className="text-xs font-mono font-extrabold text-emerald-950">
-                      {formatDuration(elapsedSeconds)}
-                    </span>
-                  </div>
-                </div>
-              ) : isRunning ? (
-                <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-900 shadow-2xs">
-                  <TwistingHourglass size={20} />
-                  <div className="flex flex-col">
-                    <span className="text-[9px] font-bold uppercase tracking-wider text-blue-600 leading-none">
-                      Est. Time
-                    </span>
-                    <span className="text-xs font-mono font-extrabold text-blue-950">
-                      {formatRemainingTime(estimatedRemainingSeconds)}
-                    </span>
-                  </div>
-                </div>
-              ) : null}
-
+            {/* Right: Clean AgentProgress Timer */}
+            <div className="flex items-center sm:self-center shrink-0">
+              <AgentProgress
+                label={isCompleted ? 'Completed' : isFailed ? 'Stopped' : 'Analyzing'}
+                initialSeconds={elapsedSeconds}
+                isRunning={isRunning}
+                isCompleted={isCompleted}
+              />
             </div>
           </div>
 
-          {/* Animated Gradient Progress Bar */}
+          {/* Crisp Hairline Progress Track */}
           <div className="space-y-1.5">
-            <div className="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden p-0.5 relative">
-              <div 
-                className={`h-full rounded-full transition-all duration-700 ease-out relative ${
+            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ease-out ${
                   isCompleted
                     ? 'bg-emerald-500'
                     : isFailed
                       ? 'bg-red-500'
-                      : 'bg-blue-600'
+                      : 'bg-slate-900'
                 }`}
                 style={{ width: `${progressPercentage}%` }}
-              >
-                {/* Shimmer highlight animation while running */}
-                {isRunning && (
-                  <div 
-                    className="absolute inset-0 bg-white/25 rounded-full animate-pulse"
-                  />
-                )}
-              </div>
+              />
             </div>
 
-            {/* Sub-label showing adaptive status */}
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span className="flex items-center gap-1">
-                <Gauge className="w-3 h-3 text-slate-400" />
-                <span>
-                  {isRunning 
-                    ? `Adaptive timer tuned for ${repository.language || 'source'} codebase`
-                    : isCompleted 
-                      ? `Full pipeline finished in ${formatDuration(elapsedSeconds)}`
-                      : 'Analysis stopped'}
-                </span>
+            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
+              <span>
+                {isRunning
+                  ? `${repository.language || 'Source'} repository`
+                  : isCompleted
+                    ? `Finished in ${formatDuration(elapsedSeconds)}`
+                    : 'Analysis stopped'}
               </span>
-              <span className="font-semibold text-slate-600">
+              <span className="font-medium tabular-nums text-slate-500">
                 {progressPercentage}%
               </span>
             </div>
@@ -787,34 +668,41 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
           </div>
         )}
 
-        {/* Stage-Based Progress Checklist */}
+        {/* Stage-Based Progress Checklist (5 Phases) */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Pipeline Stages (22 Steps)
+              Pipeline Stages (5 Steps)
             </h2>
             <span className="text-[11px] font-semibold text-slate-500">
-              {isCompleted ? '22 / 22 Completed' : `${Math.min(22, Math.max(0, currentStageIndex - 1))} Completed`}
+              {isCompleted
+                ? '5 / 5 Completed'
+                : `${PIPELINE_PHASES.filter(p => !isFailed && currentStageIndex > p.maxOrder).length} / 5 Completed`}
             </span>
           </div>
 
           <div className="space-y-3">
-            {STAGES.map((step, index) => {
-              const stepIndex = index + 1;
-              const isStepDone = !isFailed && currentStageIndex >= stepIndex;
-              const isStepActive = isRunning && (currentStageIndex === stepIndex - 1 || (currentStageIndex === 0 && index === 0));
+            {PIPELINE_PHASES.map((phase, index) => {
+              const isStepDone = isCompleted || (!isFailed && currentStageIndex > phase.maxOrder);
+              const isStepActive =
+                isRunning &&
+                !isStepDone &&
+                ((currentStageIndex >= phase.minOrder && currentStageIndex <= phase.maxOrder) ||
+                  (currentStageIndex === 0 && index === 0));
+              const isPhaseFailed =
+                isFailed && currentStageIndex >= phase.minOrder && currentStageIndex <= phase.maxOrder;
 
-              const Icon = step.icon;
+              const Icon = phase.icon;
 
               return (
                 <div
-                  key={step.id}
+                  key={phase.id}
                   className={`p-4 rounded-2xl border transition-all duration-300 flex items-start gap-4 ${
                     isStepDone
                       ? 'bg-emerald-50/40 border-emerald-200/80 shadow-2xs'
                       : isStepActive
                         ? 'bg-blue-50/40 border-blue-300 shadow-[0_4px_16px_rgba(37,99,235,0.06)] ring-1 ring-blue-400'
-                        : isFailed && currentStageIndex === stepIndex - 1
+                        : isPhaseFailed
                           ? 'bg-red-50/40 border-red-200'
                           : 'bg-slate-50/50 border-slate-200/60 opacity-60'
                   }`}
@@ -829,7 +717,7 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                       <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-2xs animate-pulse">
                         <Loader2 className="w-4 h-4 animate-spin stroke-[2.5]" />
                       </div>
-                    ) : isFailed && currentStageIndex === stepIndex - 1 ? (
+                    ) : isPhaseFailed ? (
                       <div className="w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center">
                         <AlertCircle className="w-4 h-4 stroke-[2.5]" />
                       </div>
@@ -857,7 +745,7 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                             ? 'text-blue-950 font-extrabold' 
                             : 'text-slate-600'
                       }`}>
-                        {step.title}
+                        {phase.title}
                       </h3>
                     </div>
                     <p className={`text-xs mt-0.5 ${
@@ -867,7 +755,7 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                           ? 'text-blue-800' 
                           : 'text-slate-400'
                     }`}>
-                      {step.description}
+                      {phase.description}
                     </p>
                   </div>
                 </div>

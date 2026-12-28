@@ -3,12 +3,17 @@ import { useAuth } from '../../context/AuthContext';
 import { Logo } from '../Logo';
 import { LogoutConfirmModal } from './LogoutConfirmModal';
 import { FeedbackWidget } from './FeedbackWidget';
+import { useAnalysisNotifications } from '../../context/AnalysisNotificationContext';
 import { 
   LogOut, 
   ChevronDown, 
   ExternalLink,
   Menu,
-  X
+  X,
+  Bell,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight
 } from 'lucide-react';
 
 export type DashboardTab = 'dashboard' | 'repositories' | 'settings';
@@ -20,6 +25,7 @@ interface DashboardLayoutProps {
   githubUsername?: string | null;
   onConnectClick?: () => void;
   onDisconnectClick?: () => void;
+  onOpenNotificationRepo?: (repositoryId: number, status: 'COMPLETED' | 'FAILED') => void;
   isConnecting?: boolean;
   children: React.ReactNode;
 }
@@ -31,19 +37,34 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   githubUsername = null,
   onConnectClick,
   onDisconnectClick,
+  onOpenNotificationRepo,
   isConnecting = false,
   children,
 }) => {
   const { user, logout, navigateTo } = useAuth();
+  const {
+    notifications,
+    unreadCount,
+    activeToast,
+    markAllRead,
+    markRead,
+    clearNotifications,
+    dismissToast,
+  } = useAnalysisNotifications();
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const notifMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
         setIsUserMenuOpen(false);
+      }
+      if (notifMenuRef.current && !notifMenuRef.current.contains(event.target as Node)) {
+        setIsNotifOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -153,6 +174,94 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </button>
             ) : null}
 
+            {/* In-App Notification Bell */}
+            <div className="relative" ref={notifMenuRef}>
+              <button
+                type="button"
+                onClick={() => setIsNotifOpen((prev) => !prev)}
+                aria-label="Notifications"
+                className="relative w-9 h-9 rounded-full bg-white border border-slate-200/80 hover:border-slate-300 shadow-[0_2px_8px_rgba(0,0,0,0.03)] flex items-center justify-center text-slate-600 hover:text-slate-900 transition-all cursor-pointer"
+              >
+                <Bell className="w-4 h-4 stroke-[2.2]" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#F1F5F9]">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {isNotifOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white border border-slate-200 shadow-[0_16px_36px_rgba(0,0,0,0.12)] p-2 z-50 text-xs animate-in fade-in zoom-in-95 duration-150">
+                  <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100">
+                    <span className="font-bold text-slate-900">Notifications</span>
+                    <div className="flex items-center gap-2">
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllRead}
+                          className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                      {notifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={clearNotifications}
+                          className="text-[11px] font-semibold text-slate-400 hover:text-slate-600 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100/80">
+                    {notifications.length === 0 ? (
+                      <div className="py-8 text-center text-slate-400 text-xs">
+                        No notifications yet. You&apos;ll be alerted when an analysis finishes.
+                      </div>
+                    ) : (
+                      notifications.map((notif) => (
+                        <button
+                          key={notif.id}
+                          type="button"
+                          onClick={() => {
+                            markRead(notif.id);
+                            setIsNotifOpen(false);
+                            onOpenNotificationRepo?.(notif.repositoryId, notif.status);
+                          }}
+                          className={`w-full text-left px-3 py-3 rounded-xl transition-colors flex items-start gap-2.5 cursor-pointer ${
+                            notif.read ? 'hover:bg-slate-50' : 'bg-blue-50/40 hover:bg-blue-50/70'
+                          }`}
+                        >
+                          {notif.status === 'COMPLETED' ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-slate-900 leading-snug">
+                              {notif.message}
+                            </p>
+                            <div className="flex items-center justify-between mt-1">
+                              <span className="text-[10px] text-slate-400">
+                                {new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600">
+                                <span>{notif.status === 'COMPLETED' ? 'View Analysis' : 'View Details'}</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </span>
+                            </div>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Profile Section */}
             <div className="relative" ref={userMenuRef}>
               <button
@@ -260,6 +369,54 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
         {children}
       </main>
+
+      {/* Floating Toast for Completed/Failed Background Analysis */}
+      {activeToast && (
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm w-full bg-white border border-slate-200/90 rounded-2xl shadow-[0_12px_32px_rgba(0,0,0,0.12)] p-4 flex items-start gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200">
+          {activeToast.status === 'COMPLETED' ? (
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold text-slate-900">
+              {activeToast.status === 'COMPLETED' ? 'Analysis Ready' : 'Analysis Failed'}
+            </p>
+            <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+              {activeToast.message}
+            </p>
+            <div className="mt-2.5 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  markRead(activeToast.id);
+                  dismissToast();
+                  onOpenNotificationRepo?.(activeToast.repositoryId, activeToast.status);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+              >
+                <span>{activeToast.status === 'COMPLETED' ? 'View Analysis' : 'Inspect Error'}</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={dismissToast}
+                className="text-[11px] font-semibold text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={dismissToast}
+            aria-label="Dismiss notification"
+            className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Logout Confirmation Popup Modal */}
       <LogoutConfirmModal

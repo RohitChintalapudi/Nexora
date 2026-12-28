@@ -12,10 +12,14 @@ const googleClient = new OAuth2Client(
 );
 
 const generateToken = (id, authProvider = 'email') => {
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret) {
+    throw new Error('JWT_SECRET is not configured on the server');
+  }
   return jwt.sign(
     { id, authProvider },
-    process.env.JWT_SECRET || 'nexora_default_jwt_secret_key',
-    { expiresIn: '30d' }
+    jwtSecret,
+    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
 };
 
@@ -179,18 +183,50 @@ export const googleAuth = async (req, res) => {
   try {
     const { credential, accessToken } = req.body;
 
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    if (!clientId) {
+      return res.status(500).json({
+        success: false,
+        message: 'GOOGLE_CLIENT_ID is not configured on the server'
+      });
+    }
+
     let payload = null;
 
     if (credential) {
       // ID Token verification from Google Identity Services
-      const clientId = process.env.GOOGLE_CLIENT_ID || '247080342250-gknlddsc3icjiticu6uqjq31fjq21fq8.apps.googleusercontent.com';
       const ticket = await googleClient.verifyIdToken({
         idToken: credential,
         audience: clientId
       });
       payload = ticket.getPayload();
+      if (!payload || !payload.email_verified) {
+        return res.status(401).json({
+          success: false,
+          message: 'Google account email is not verified'
+        });
+      }
     } else if (accessToken) {
-      // Access Token verification
+      // Verify access token audience & email verification via Google tokeninfo
+      const tokenInfoRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+      );
+      if (!tokenInfoRes.ok) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid or expired Google access token'
+        });
+      }
+      const tokenInfo = await tokenInfoRes.json();
+      const tokenAudience = tokenInfo.aud || tokenInfo.azp;
+      if (tokenAudience !== clientId) {
+        return res.status(401).json({
+          success: false,
+          message: 'Google access token was not issued for this application'
+        });
+      }
+
+      // Fetch verified user profile
       const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${accessToken}` }
       });
@@ -198,6 +234,12 @@ export const googleAuth = async (req, res) => {
         throw new Error('Failed to fetch Google profile with access token');
       }
       payload = await response.json();
+      if (!payload || !payload.email_verified) {
+        return res.status(401).json({
+          success: false,
+          message: 'Google account email is not verified'
+        });
+      }
     } else {
       return res.status(400).json({
         success: false,
@@ -473,7 +515,15 @@ export const googleCallback = async (req, res) => {
       return res.redirect(`${clientUrl}/signin?error=No+Google+code+provided`);
     }
 
-    const redirectUri = 'http://localhost:5000/api/auth/google/callback';
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const redirectUri =
+      process.env.GOOGLE_CALLBACK_URL ||
+      (process.env.NODE_ENV !== 'production' ? 'http://localhost:5000/api/auth/google/callback' : '');
+
+    if (!clientId || !redirectUri) {
+      throw new Error('Google OAuth configuration (GOOGLE_CLIENT_ID / GOOGLE_CALLBACK_URL) is incomplete on the server');
+    }
+
     const { tokens } = await googleClient.getToken({
       code,
       redirect_uri: redirectUri
@@ -483,7 +533,7 @@ export const googleCallback = async (req, res) => {
     if (tokens.id_token) {
       const ticket = await googleClient.verifyIdToken({
         idToken: tokens.id_token,
-        audience: process.env.GOOGLE_CLIENT_ID || '247080342250-gknlddsc3icjiticu6uqjq31fjq21fq8.apps.googleusercontent.com'
+        audience: clientId
       });
       payload = ticket.getPayload();
     } else if (tokens.access_token) {
@@ -493,8 +543,8 @@ export const googleCallback = async (req, res) => {
       payload = await userRes.json();
     }
 
-    if (!payload || !payload.email) {
-      throw new Error('Could not retrieve Google profile');
+    if (!payload || !payload.email || !payload.email_verified) {
+      throw new Error('Could not retrieve a verified Google profile');
     }
 
     const { sub: googleId, email, name, picture: avatarUrl } = payload;

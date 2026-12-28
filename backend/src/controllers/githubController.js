@@ -51,13 +51,17 @@ export const githubController = {
       }
 
       // Generate cryptographically signed state bound to this user ID
+      const jwtSecret = process.env.JWT_SECRET;
+      if (!jwtSecret) {
+        throw new Error('JWT_SECRET is not configured on the server');
+      }
       const state = jwt.sign(
         {
           userId: req.user.id,
           nonce: crypto.randomBytes(16).toString('hex'),
           type: 'github_connect'
         },
-        process.env.JWT_SECRET || 'nexora_default_jwt_secret_key',
+        jwtSecret,
         { expiresIn: '15m' }
       );
 
@@ -107,12 +111,13 @@ export const githubController = {
 
     try {
       // Validate cryptographic OAuth state
+      const jwtSecret = process.env.JWT_SECRET;
+      if (!jwtSecret) {
+        throw new Error('JWT_SECRET is not configured on the server');
+      }
       let decodedState;
       try {
-        decodedState = jwt.verify(
-          state,
-          process.env.JWT_SECRET || 'nexora_default_jwt_secret_key'
-        );
+        decodedState = jwt.verify(state, jwtSecret);
       } catch (err) {
         console.warn('Invalid or expired OAuth state token:', err.message);
         return res.redirect(`${clientUrl}/dashboard?github_error=${encodeURIComponent('Authorization session expired. Please try connecting again.')}`);

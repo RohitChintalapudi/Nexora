@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useRepositories, type SavedRepository } from '../../hooks/useRepositories';
 import { useAnalysisJob } from '../../hooks/useAnalysisJob';
+import { useAnalysisNotifications } from '../../context/AnalysisNotificationContext';
 import { Pagination } from '../ui/pagination';
 import { Skeleton } from '../ui/skeleton';
 import { RepositoryCard } from './RepositoryCard';
@@ -73,23 +74,53 @@ export const RepositoriesView: React.FC<RepositoriesViewProps> = ({
     resetJob
   } = useAnalysisJob();
 
+  const { trackedJobs, trackJob } = useAnalysisNotifications();
+
   const [subView, setSubView] = useState<'list' | 'details' | 'progress' | 'analysis'>(initialSubView);
   const handledInitialRepoIdRef = React.useRef<number | null>(null);
 
-  // Handle initialSelectedRepo if passed from Dashboard
+  const activeLiveJob = (activeSavedRepo && trackedJobs[activeSavedRepo.id]) || job;
+
+  // Handle initialSelectedRepo if passed from Dashboard or Notification
   useEffect(() => {
     if (initialSelectedRepo) {
       if (handledInitialRepoIdRef.current !== initialSelectedRepo.id) {
         handledInitialRepoIdRef.current = initialSelectedRepo.id;
         resetJob();
         setActiveSavedRepo(initialSelectedRepo);
-        setSubView(initialSubView === 'analysis' ? 'analysis' : 'details');
-        fetchLatestJob(initialSelectedRepo.id);
+        const existingTracked = trackedJobs[initialSelectedRepo.id];
+        const isCurrentlyRunning =
+          existingTracked?.status === 'QUEUED' ||
+          existingTracked?.status === 'PROCESSING' ||
+          initialSelectedRepo.latestJobStatus === 'QUEUED' ||
+          initialSelectedRepo.latestJobStatus === 'PROCESSING';
+
+        if (initialSubView === 'analysis') {
+          setSubView('analysis');
+        } else if (initialSubView === 'progress' || isCurrentlyRunning) {
+          setSubView('progress');
+        } else {
+          setSubView('details');
+        }
+
+        fetchLatestJob(initialSelectedRepo.id).then((fetched) => {
+          if (fetched) {
+            trackJob(fetched, initialSelectedRepo.name);
+            if (
+              initialSubView !== 'analysis' &&
+              (fetched.status === 'QUEUED' || fetched.status === 'PROCESSING')
+            ) {
+              setSubView('progress');
+            }
+          }
+        });
+      } else if (initialSubView === 'analysis') {
+        setSubView('analysis');
       }
     } else {
       handledInitialRepoIdRef.current = null;
     }
-  }, [initialSelectedRepo, initialSubView, setActiveSavedRepo, fetchLatestJob, resetJob]);
+  }, [initialSelectedRepo, initialSubView, setActiveSavedRepo, fetchLatestJob, resetJob, trackedJobs, trackJob]);
 
   // Clean back-to-list navigation handler
   const handleBackToSelection = () => {
@@ -111,8 +142,22 @@ export const RepositoriesView: React.FC<RepositoriesViewProps> = ({
     handledInitialRepoIdRef.current = repo.id;
     resetJob();
     setActiveSavedRepo(repo);
-    setSubView('details');
-    fetchLatestJob(repo.id);
+    const existingTracked = trackedJobs[repo.id];
+    const isCurrentlyRunning =
+      existingTracked?.status === 'QUEUED' ||
+      existingTracked?.status === 'PROCESSING' ||
+      repo.latestJobStatus === 'QUEUED' ||
+      repo.latestJobStatus === 'PROCESSING';
+
+    setSubView(isCurrentlyRunning ? 'progress' : 'details');
+    fetchLatestJob(repo.id).then((fetched) => {
+      if (fetched) {
+        trackJob(fetched, repo.name);
+        if (fetched.status === 'QUEUED' || fetched.status === 'PROCESSING') {
+          setSubView('progress');
+        }
+      }
+    });
     window.history.pushState(null, '', `/repositories/${repo.id}`);
   };
 
@@ -120,6 +165,7 @@ export const RepositoriesView: React.FC<RepositoriesViewProps> = ({
     if (!activeSavedRepo) return;
     const started = await startAnalysis(activeSavedRepo.id);
     if (started) {
+      trackJob(started, activeSavedRepo.name);
       setSubView('progress');
     }
   };
@@ -127,7 +173,10 @@ export const RepositoriesView: React.FC<RepositoriesViewProps> = ({
   const handleRetryAnalysis = async () => {
     if (!activeSavedRepo) return;
     resetJob();
-    await startAnalysis(activeSavedRepo.id);
+    const started = await startAnalysis(activeSavedRepo.id);
+    if (started) {
+      trackJob(started, activeSavedRepo.name);
+    }
   };
 
   const handleDeleteRepo = async (repoId: number) => {
@@ -156,7 +205,7 @@ export const RepositoriesView: React.FC<RepositoriesViewProps> = ({
     return (
       <AnalysisProgressView
         repository={activeSavedRepo}
-        job={job}
+        job={activeLiveJob}
         isStarting={isStartingAnalysis}
         onBackToDetails={() => setSubView('details')}
         onRetry={handleRetryAnalysis}
@@ -170,7 +219,7 @@ export const RepositoriesView: React.FC<RepositoriesViewProps> = ({
     return (
       <RepositoryDetailsView
         repository={activeSavedRepo}
-        latestJob={job}
+        latestJob={activeLiveJob}
         isLoadingJob={isLoadingJob}
         onBackToSelection={handleBackToSelection}
         onStartAnalysis={handleStartAnalysis}

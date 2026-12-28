@@ -227,8 +227,7 @@ export const initDB = async () => {
       );
     `;
 
-    // Initialize code_chunks table for M7 Semantic Vector Indexing
-    const EMBEDDING_DIM = parseInt(process.env.EMBEDDING_DIMENSIONS || '384', 10);
+    // Initialize code_chunks table for M7 Semantic Vector Indexing (default 768 dims for Gemini)
     await db`
       CREATE TABLE IF NOT EXISTS code_chunks (
         id SERIAL PRIMARY KEY,
@@ -244,12 +243,32 @@ export const initDB = async () => {
         file_path TEXT NOT NULL,
         start_line INTEGER,
         end_line INTEGER,
-        embedding vector(384),
+        embedding vector(768),
         metadata JSONB DEFAULT '{}'::jsonb,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       );
     `;
+
+    // Migrate pre-existing vector(384) column to vector(768) if needed
+    try {
+      const colInfo = await db`
+        SELECT format_type(a.atttypid, a.atttypmod) AS col_type
+        FROM pg_attribute a
+        JOIN pg_class c ON a.attrelid = c.oid
+        WHERE c.relname = 'code_chunks' AND a.attname = 'embedding' AND NOT a.attisdropped;
+      `;
+      const currentType = colInfo[0]?.col_type;
+      if (currentType && currentType !== 'vector(768)') {
+        console.log(`🔄 Migrating code_chunks.embedding from ${currentType} to vector(768)...`);
+        await db`DROP INDEX IF EXISTS idx_code_chunks_embedding_cosine;`;
+        await db`TRUNCATE TABLE code_chunks;`;
+        await db`ALTER TABLE code_chunks ALTER COLUMN embedding TYPE vector(768);`;
+        console.log('✅ Migrated code_chunks.embedding to vector(768).');
+      }
+    } catch (vecMigErr) {
+      console.warn('⚠️ Vector dimension migration check skipped:', vecMigErr.message);
+    }
 
     // Initialize repository_analyses table for M9 AI Analysis Engine
     await db`

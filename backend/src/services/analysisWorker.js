@@ -231,6 +231,15 @@ class AnalysisWorkerService {
         await CacheService.set(`nexora:job:${jobId}:${job.user_id}`, failedJob, 300);
       }
     } finally {
+      // Zero-retention: never leave raw repository source code persisted in repository_files
+      if (job?.repository_id && job?.user_id) {
+        try {
+          await RepositoryFileModel.clearContentByRepositoryId(job.repository_id, job.user_id);
+        } catch (cleanupErr) {
+          console.warn(`⚠️ [AnalysisWorker] Failed to clear raw file content for repo #${job.repository_id}:`, cleanupErr.message);
+        }
+      }
+
       // Guaranteed temporary workspace cleanup
       if (tempWorkspaceDir) {
         await RepositoryFetcher.cleanupWorkspace(tempWorkspaceDir);

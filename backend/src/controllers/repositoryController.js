@@ -2,6 +2,47 @@ import { RepositoryModel } from '../models/repositoryModel.js';
 import { GithubAccountModel } from '../models/githubAccountModel.js';
 import { RepositoryFileModel } from '../models/repositoryFileModel.js';
 import { githubTokenService } from '../services/githubTokenService.js';
+import { FileScanner } from '../services/fileScanner.js';
+
+/**
+ * Fetch raw file content on-demand from GitHub Contents API (zero-retention support)
+ */
+async function fetchGithubFileContent({ owner, repoName, filePath, ref, userId }) {
+  const tokenResult = await githubTokenService.getValidToken(userId);
+  if (!tokenResult || !tokenResult.token) {
+    return { error: 'GitHub connection required to preview source files.', status: 403 };
+  }
+
+  let { account, token } = tokenResult;
+  const encodedPath = filePath
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}/contents/${encodedPath}?ref=${encodeURIComponent(ref)}`;
+
+  const requestInit = (t) => ({
+    headers: {
+      Authorization: `Bearer ${t}`,
+      'User-Agent': 'Nexora-App',
+      Accept: 'application/vnd.github.raw+json'
+    }
+  });
+
+  let response = await fetch(url, requestInit(token));
+  if (response.status === 401) {
+    const refreshed = await githubTokenService.refreshAccessToken(account);
+    if (refreshed) {
+      response = await fetch(url, requestInit(refreshed.access_token));
+    }
+  }
+
+  if (!response.ok) {
+    return { error: `Could not fetch file from GitHub (HTTP ${response.status})`, status: response.status === 404 ? 404 : 502 };
+  }
+
+  const content = await response.text();
+  return { content };
+}
 
 /**
  * Fetch GitHub repository by ID using authenticated user's access token
@@ -294,6 +335,31 @@ export const repositoryController = {
         });
       }
 
+      let content = fileRecord.content;
+
+      // Never expose sensitive config files even if requested directly
+      if (FileScanner.isSensitiveFile(fileRecord.path)) {
+        content = '[REDACTED_SENSITIVE_CONFIGURATION]';
+      } else if (content === null && !fileRecord.is_binary) {
+        // Zero-retention mode: fetch file content on-demand from GitHub at analyzed commit/branch
+        const ref = repo.commit_sha || repo.default_branch || 'main';
+        const fetched = await fetchGithubFileContent({
+          owner: repo.owner,
+          repoName: repo.name,
+          filePath: fileRecord.path,
+          ref,
+          userId: req.user.id
+        });
+
+        if (fetched.error) {
+          return res.status(fetched.status || 502).json({
+            success: false,
+            message: fetched.error
+          });
+        }
+        content = fetched.content;
+      }
+
       return res.status(200).json({
         success: true,
         file: {
@@ -304,8 +370,8 @@ export const repositoryController = {
           language: fileRecord.language,
           sizeBytes: fileRecord.size_bytes,
           isBinary: fileRecord.is_binary,
-          content: fileRecord.content,
-          linesCount: fileRecord.content ? fileRecord.content.split('\n').length : 0
+          content,
+          linesCount: content ? content.split('\n').length : 0
         }
       });
     } catch (error) {
