@@ -79,13 +79,15 @@ export const AgentProgress: React.FC<AgentProgressProps> = ({
       {isRunning && !isCompleted ? (
         <TextShimmer
           as="span"
-          className="text-xs font-bold tracking-tight text-slate-800"
-          duration={1.8}
+          className="text-xs font-semibold tracking-tight text-slate-800"
+          baseColor="rgba(15, 23, 42, 0.72)"
+          highlightColor="#0f172a"
+          duration={2}
         >
           {label}
         </TextShimmer>
       ) : (
-        <span className="text-xs font-bold tracking-tight">
+        <span className="text-xs font-semibold tracking-tight">
           {label}
         </span>
       )}

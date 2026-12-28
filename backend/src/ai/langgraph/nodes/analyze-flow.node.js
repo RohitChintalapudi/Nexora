@@ -30,7 +30,7 @@ export async function analyzeFlowNode(state) {
       temperature: 0.1
     });
 
-    const validated = (await import('../../validation/aiSchemaValidator.js')).AISchemaValidator.validateApplicationFlow(result);
+    const validated = (await import('../../validation/aiSchemaValidator.js')).AISchemaValidator.validateApplicationFlow(result, codebaseFacts);
 
     return {
       applicationFlow: validated
@@ -46,7 +46,7 @@ export async function analyzeFlowNode(state) {
         evidence: ['Entry points']
       }
     ];
-    const validated = (await import('../../validation/aiSchemaValidator.js')).AISchemaValidator.validateApplicationFlow(fallback);
+    const validated = (await import('../../validation/aiSchemaValidator.js')).AISchemaValidator.validateApplicationFlow(fallback, codebaseFacts);
     return {
       applicationFlow: validated,
       errors: [`analyzeFlow: ${err.message}`]

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { GLOW_BLUE, GLOW_TRANSITION } from '@/lib/effects/glow';
 import { 
   ArrowLeft, 
@@ -14,7 +14,6 @@ import {
   RefreshCw, 
   Layers, 
   Box, 
-  Activity, 
   FileCode2, 
   Database as DbIcon, 
   Route as RouteIcon, 
@@ -25,7 +24,8 @@ import {
   Binary, 
   Compass, 
   FileText, 
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Search,
   Code2,
   X,
@@ -36,7 +36,6 @@ import { useRepositoryAnalysis } from '../../../hooks/useRepositoryAnalysis';
 import { Skeleton } from '../../ui/skeleton';
 import { SourceReferenceModal } from './SourceReferenceModal';
 import { AIChatView } from './AIChatView';
-import { TreeNav } from '../../spectrumui/tree-nav';
 import { ArchitectureFlowDiagram } from './ArchitectureFlowDiagram';
 import { ComponentCommunicationMatrix } from './ComponentCommunicationMatrix';
 import { DeleteRepositoryModal } from '../DeleteRepositoryModal';
@@ -66,7 +65,6 @@ const NAV_SECTIONS: NavSection[] = [
   { id: 'technology', label: 'Technology Stack', icon: Cpu },
   { id: 'architecture', label: 'Architecture', icon: Layers },
   { id: 'components', label: 'Main Components', icon: Box },
-  { id: 'flow', label: 'Application Flow', icon: Activity },
   { id: 'entrypoints', label: 'Entry Points', icon: Compass },
   { id: 'files', label: 'Important Files', icon: FileCode2 },
   { id: 'dependencies', label: 'Dependencies', icon: Binary },
@@ -130,7 +128,6 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
   } = useRepositoryAnalysis(repository.id);
 
   const [activeSection, setActiveSection] = useState<string>('chat');
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [archTab, setArchTab] = useState<'diagram' | 'matrix'>('diagram');
   const [apiMethodFilter, setApiMethodFilter] = useState<string>('ALL');
   const [apiSearchQuery, setApiSearchQuery] = useState<string>('');
@@ -145,36 +142,32 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
     symbolName?: string;
   } | null>(null);
 
-  // Scrollspy to detect active section
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrollPosition = window.scrollY + 180;
-      for (const section of NAV_SECTIONS) {
-        const element = document.getElementById(section.id);
-        if (element) {
-          const top = element.offsetTop;
-          const height = element.offsetHeight;
-          if (scrollPosition >= top && scrollPosition < top + height) {
-            setActiveSection(section.id);
-            break;
-          }
-        }
-      }
-    };
+  const navScrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
 
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+  const updateNavScrollState = useCallback(() => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
   }, []);
 
-  const scrollToSection = (id: string) => {
+  useEffect(() => {
+    updateNavScrollState();
+    window.addEventListener('resize', updateNavScrollState);
+    return () => window.removeEventListener('resize', updateNavScrollState);
+  }, [updateNavScrollState]);
+
+  const scrollToSection = (id: string, targetEl?: HTMLElement | null) => {
     setActiveSection(id);
-    setMobileNavOpen(false);
-    const element = document.getElementById(id);
-    if (element) {
-      const yOffset = -100;
-      const y = element.getBoundingClientRect().top + window.pageYOffset + yOffset;
-      window.scrollTo({ top: y, behavior: 'smooth' });
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
+  };
+
+  const scrollNavBy = (delta: number) => {
+    navScrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
   };
 
   const handleOpenFileModal = useCallback((filePath: any, startLine?: any, endLine?: any, symbolName?: any) => {
@@ -243,7 +236,6 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
 
   const techList = Array.isArray(analysis.technologyStack) ? analysis.technologyStack : [];
   const modulesList = Array.isArray(analysis.modules) ? analysis.modules : [];
-  const flowList = Array.isArray(analysis.applicationFlow) ? analysis.applicationFlow : [];
   const entryPointsList = Array.isArray(analysis.entryPoints) ? analysis.entryPoints : [];
   const importantFilesList = Array.isArray(analysis.importantFiles) ? analysis.importantFiles : [];
   const dependenciesList = Array.isArray(analysis.dependencies) ? analysis.dependencies : [];
@@ -740,79 +732,79 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
       </div>
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* 2. MOBILE RESPONSIVE SECTION DROPDOWN / SELECTOR */}
+      {/* 2. HORIZONTAL SECTION NAVIGATION BAR (BELOW REPO CARD) */}
       {/* ───────────────────────────────────────────────────────────── */}
-      <div className="md:hidden sticky top-16 z-30 bg-white/95 backdrop-blur-md p-3 rounded-2xl border border-slate-200/80 shadow-sm">
-        <button
-          type="button"
-          onClick={() => setMobileNavOpen(!mobileNavOpen)}
-          className="w-full flex items-center justify-between px-4 py-2 rounded-xl bg-slate-50 text-xs font-bold text-slate-900 border border-slate-200"
-        >
-          <div className="flex items-center gap-2">
-            <span className="text-slate-400">Section:</span>
-            <span>{NAV_SECTIONS.find((s) => s.id === activeSection)?.label || 'Overview'}</span>
-          </div>
-          <ChevronDown className="w-4 h-4 text-slate-400" />
-        </button>
-
-        {mobileNavOpen && (
-          <div className="mt-2 p-1.5 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto space-y-1">
-            {NAV_SECTIONS.map((section) => {
-              const Icon = section.icon;
-              const isActive = activeSection === section.id;
-              return (
-                <button
-                  key={section.id}
-                  type="button"
-                  onClick={() => scrollToSection(section.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-left transition-colors cursor-pointer ${
-                    isActive
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-950 hover:bg-slate-100'
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                  <span>{section.label}</span>
-                </button>
-              );
-            })}
-          </div>
+      <nav
+        aria-label="Analysis sections"
+        className="sticky top-16 z-30 bg-white/90 backdrop-blur-xl p-1.5 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] relative flex items-center gap-1"
+      >
+        {canScrollLeft && (
+          <button
+            type="button"
+            onClick={() => scrollNavBy(-220)}
+            aria-label="Scroll sections left"
+            className="shrink-0 w-8 h-8 rounded-xl bg-white border border-slate-200/80 text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4 stroke-[2.2]" />
+          </button>
         )}
-      </div>
 
-      {/* ───────────────────────────────────────────────────────────── */}
-      {/* 3. TWO-COLUMN LAYOUT (SIDEBAR + MAIN ANALYSIS) */}
-      {/* ───────────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-        
-        {/* LEFT COLUMN: STICKY SECTION NAVIGATION SIDEBAR */}
-        <div className="hidden md:block md:col-span-3 sticky top-24">
-          <div className="bg-white rounded-3xl border border-slate-200/80 p-3 shadow-[0_2px_16px_rgba(0,0,0,0.02)]">
-            <div className="px-3.5 py-2 pb-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-              Analysis Sections
-            </div>
-
-            <TreeNav
-              items={NAV_SECTIONS.map((section) => ({
-                label: section.label,
-                href: `#${section.id}`,
-                icon: section.icon,
-              }))}
-              activeHref={`#${activeSection}`}
-              onSelect={(item, event) => {
-                event.preventDefault();
-                scrollToSection(item.href.replace('#', ''));
-              }}
-            />
-          </div>
+        <div
+          ref={navScrollRef}
+          onScroll={updateNavScrollState}
+          onWheel={(e) => {
+            const el = navScrollRef.current;
+            if (!el) return;
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.preventDefault();
+              el.scrollLeft += e.deltaY;
+            }
+          }}
+          className="flex-1 flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {NAV_SECTIONS.map((section) => {
+            const Icon = section.icon;
+            const isActive = activeSection === section.id;
+            return (
+              <button
+                key={section.id}
+                type="button"
+                onClick={(e) => scrollToSection(section.id, e.currentTarget)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-950 hover:bg-slate-100/80'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                <span>{section.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* RIGHT COLUMN: MAIN ANALYSIS CONTENT CARDS */}
-        <div className="md:col-span-9 space-y-10">
+        {canScrollRight && (
+          <button
+            type="button"
+            onClick={() => scrollNavBy(220)}
+            aria-label="Scroll sections right"
+            className="shrink-0 w-8 h-8 rounded-xl bg-white border border-slate-200/80 text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center shadow-2xs transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-4 h-4 stroke-[2.2]" />
+          </button>
+        )}
+      </nav>
+
+      {/* ───────────────────────────────────────────────────────────── */}
+      {/* 3. FULL-WIDTH FOCUSED ANALYSIS SECTION */}
+      {/* ───────────────────────────────────────────────────────────── */}
+      <div className="w-full space-y-6">
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* FEATURE 1: INTERACTIVE AI REPOSITORY CHAT & ASSISTANT */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'chat' && (
           <section id="chat" className="scroll-mt-28">
             <AIChatView
               repositoryId={repository.id}
@@ -820,10 +812,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               onOpenFileModal={handleOpenFileModal}
             />
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 1: PROJECT OVERVIEW */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'overview' && (
           <section id="overview" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-5">
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -847,10 +841,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </p>
             </div>
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 2: TECHNOLOGY STACK */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'technology' && (
           <section id="technology" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -931,10 +927,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 3: ARCHITECTURE */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'architecture' && (
           <section id="architecture" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1073,10 +1071,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 4: MAIN COMPONENTS / MODULES */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'components' && (
           <section id="components" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1171,88 +1171,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </div>
             )}
           </section>
-
-          {/* ───────────────────────────────────────────────────────────── */}
-          {/* SECTION 5: APPLICATION FLOW */}
-          {/* ───────────────────────────────────────────────────────────── */}
-          <section id="flow" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
-            <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100 shrink-0">
-                  <Activity className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
-                    Application Flow
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Step-by-step lifecycle from request ingestion through execution layers
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {flowList.length === 0 ? (
-              <p className="text-xs text-slate-500">No application lifecycle flow steps recorded.</p>
-            ) : (
-              <div className="space-y-3">
-                {flowList.map((step: any, idx: number) => {
-                  const stepNum = typeof step?.stepNumber === 'number' ? step.stepNumber : (typeof step?.step === 'number' ? step.step : idx + 1);
-                  const stepStage = safeStr(typeof step === 'object' ? (step.stage || step.name) : step, `Step ${stepNum}`);
-                  const stepDesc = safeStr(step?.description);
-                  const stepFiles = safeStrArray(step?.filesInvolved || step?.components || step?.files);
-
-                  return (
-                    <div
-                      key={idx}
-                      className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 flex items-start gap-4 hover:border-slate-300 transition-colors"
-                    >
-                      <div className="w-7 h-7 rounded-full bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-2xs mt-0.5">
-                        {stepNum}
-                      </div>
-
-                      <div className="space-y-1.5 flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <h3 className="text-xs sm:text-sm font-bold text-slate-900">
-                            {stepStage}
-                          </h3>
-                          {renderStatusBadge(step?.status)}
-                        </div>
-
-                        {stepDesc && (
-                          <p className="text-xs text-slate-600 leading-relaxed font-sans">
-                            {stepDesc}
-                          </p>
-                        )}
-
-                        {stepFiles.length > 0 && (
-                          <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                            <span className="text-[10px] font-semibold text-slate-400">Files / Components:</span>
-                            {stepFiles.map((file: string, fIdx: number) => (
-                              <button
-                                key={fIdx}
-                                type="button"
-                                onClick={() => isFilePath(file) ? handleOpenFileModal(file) : null}
-                                className={`text-[10px] font-mono px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 ${
-                                  isFilePath(file) ? 'hover:text-blue-600 hover:border-blue-300 cursor-pointer' : ''
-                                }`}
-                              >
-                                {file}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 6: ENTRY POINTS */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'entrypoints' && (
           <section id="entrypoints" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1301,10 +1225,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 7: IMPORTANT FILES & SOURCE REFERENCES */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'files' && (
           <section id="files" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1364,10 +1290,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 8: DEPENDENCIES */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'dependencies' && (
           <section id="dependencies" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1410,10 +1338,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 9: DATABASE */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'database' && (
           <section id="database" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1492,10 +1422,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 10: API STRUCTURE & ENDPOINTS */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'api' && (
           <section id="api" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
             
             {/* Header with Title & Route Counter */}
@@ -1527,16 +1459,16 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
                 {/* Search Bar & Method Filter Bar */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-50/70 p-3 rounded-2xl border border-slate-200/80">
                   
-                  {/* HTTP Method Filter Tabs */}
+                  {/* HTTP Method Filter Tabs (dynamically includes every detected method so counts always sum to ALL) */}
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {[
-                      { method: 'ALL', label: 'ALL' },
-                      { method: 'GET', label: 'GET' },
-                      { method: 'POST', label: 'POST' },
-                      { method: 'PUT', label: 'PUT' },
-                      { method: 'DELETE', label: 'DELETE' },
-                      { method: 'PATCH', label: 'PATCH' }
-                    ].map(({ method, label }) => {
+                    {(() => {
+                      const preferredOrder = ['ALL', 'GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
+                      const extraMethods = Object.keys(methodCounts)
+                        .filter((m) => !preferredOrder.includes(m) && (methodCounts[m] || 0) > 0)
+                        .sort();
+                      return [...preferredOrder, ...extraMethods];
+                    })().map((method) => {
+                      const label = method;
                       const count = methodCounts[method] || 0;
                       // Only show method button if it's ALL or count > 0
                       if (method !== 'ALL' && count === 0) return null;
@@ -1699,10 +1631,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 11: DEVELOPER QUICK START */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'quickstart' && (
           <section id="quickstart" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-6">
             <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
@@ -1761,10 +1695,12 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
               </div>
             )}
           </section>
+          )}
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* SECTION 12: FACTS, INFERENCES & CODEBASE INTELLIGENCE */}
           {/* ───────────────────────────────────────────────────────────── */}
+          {activeSection === 'uncertainties' && (
           <section id="uncertainties" className="bg-white rounded-[2rem] border border-slate-200/80 p-6 sm:p-8 shadow-[0_4px_24px_rgba(0,0,0,0.02)] space-y-7">
             
             {/* Section Header */}
@@ -2223,8 +2159,8 @@ export const AnalysisPageView: React.FC<AnalysisPageViewProps> = ({
             )}
 
           </section>
+          )}
 
-        </div>
       </div>
 
       {/* ───────────────────────────────────────────────────────────── */}

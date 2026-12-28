@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { AnalysisNotificationProvider, useAnalysisNotifications } from '../context/AnalysisNotificationContext';
 import { useGitHub } from '../hooks/useGitHub';
 import { useRepositories, type SavedRepository } from '../hooks/useRepositories';
 import { DashboardLayout, type DashboardTab } from '../components/dashboard/DashboardLayout';
@@ -12,8 +13,9 @@ import { DisconnectGithubModal } from '../components/dashboard/DisconnectGithubM
 import { NexoraLoader } from '../components/common/NexoraLoader';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
 
-export const DashboardPage: React.FC = () => {
+const DashboardContent: React.FC = () => {
   const { isAuthenticated, isLoading, navigateTo } = useAuth();
+  const { syncRepositories } = useAnalysisNotifications();
   const {
     connected: isGitHubConnected,
     githubUsername,
@@ -30,6 +32,12 @@ export const DashboardPage: React.FC = () => {
     setActiveSavedRepo,
     deleteRepository
   } = useRepositories(isGitHubConnected);
+
+  useEffect(() => {
+    if (savedRepositories.length > 0) {
+      syncRepositories(savedRepositories);
+    }
+  }, [savedRepositories, syncRepositories]);
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('dashboard');
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
@@ -124,6 +132,20 @@ export const DashboardPage: React.FC = () => {
     return null;
   }
 
+  const handleOpenNotificationRepo = (repositoryId: number, status: 'COMPLETED' | 'FAILED') => {
+    const found = savedRepositories.find((r) => r.id === repositoryId);
+    if (!found) return;
+    setActiveSavedRepo(found);
+    setInitialRepo(found);
+    setInitialSubView(status === 'COMPLETED' ? 'analysis' : 'progress');
+    setActiveTab('repositories');
+    window.history.pushState(
+      null,
+      '',
+      status === 'COMPLETED' ? `/repositories/${found.id}/analysis` : `/repositories/${found.id}`
+    );
+  };
+
   return (
     <DashboardLayout 
       activeTab={activeTab} 
@@ -132,6 +154,7 @@ export const DashboardPage: React.FC = () => {
       githubUsername={githubUsername}
       onConnectClick={handleOpenConnect}
       onDisconnectClick={() => setIsDisconnectModalOpen(true)}
+      onOpenNotificationRepo={handleOpenNotificationRepo}
       isConnecting={isConnecting}
     >
       
@@ -251,5 +274,11 @@ export const DashboardPage: React.FC = () => {
     </DashboardLayout>
   );
 };
+
+export const DashboardPage: React.FC = () => (
+  <AnalysisNotificationProvider>
+    <DashboardContent />
+  </AnalysisNotificationProvider>
+);
 
 export default DashboardPage;

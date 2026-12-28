@@ -28,8 +28,7 @@ import {
   Workflow,
   FileText,
   Activity,
-  ArrowRight,
-  Gauge
+  ArrowRight
 } from 'lucide-react';
 import type { SavedRepository } from '../../hooks/useRepositories';
 import type { AnalysisJob, AnalysisStage } from '../../hooks/useAnalysisJob';
@@ -210,6 +209,58 @@ const STAGES: StageStep[] = [
   }
 ];
 
+interface PipelinePhase {
+  id: string;
+  title: string;
+  description: string;
+  icon: React.ElementType;
+  minOrder: number;
+  maxOrder: number;
+}
+
+const PIPELINE_PHASES: PipelinePhase[] = [
+  {
+    id: 'phase-1',
+    title: 'Fetching & Filtering Codebase',
+    description: 'Downloading repository archive, filtering .gitignore/binary files, and indexing structure',
+    icon: GitBranch,
+    minOrder: 1,
+    maxOrder: 5
+  },
+  {
+    id: 'phase-2',
+    title: 'AST Parsing & Dependency Graph',
+    description: 'Extracting symbols, resolving imports, detecting API routes, and mapping architecture',
+    icon: Network,
+    minOrder: 6,
+    maxOrder: 11
+  },
+  {
+    id: 'phase-3',
+    title: 'Semantic Chunking & Vector Indexing',
+    description: 'Chunking code and generating 768-dim Gemini embeddings in pgvector',
+    icon: Zap,
+    minOrder: 12,
+    maxOrder: 14
+  },
+  {
+    id: 'phase-4',
+    title: 'AI Architecture Synthesis',
+    description: 'Synthesizing tech stack, architecture layers, modules, and app flow with Groq LLM',
+    icon: Bot,
+    minOrder: 15,
+    maxOrder: 20
+  },
+  {
+    id: 'phase-5',
+    title: 'Finalizing Intelligence',
+    description: 'Validating analysis schemas, clearing raw file cache, and saving results',
+    icon: CheckCheck,
+    minOrder: 21,
+    maxOrder: 22
+  }
+];
+
 const STAGE_ORDER: Record<AnalysisStage, number> = {
   QUEUED: 0,
   INITIALIZING: 1,
@@ -379,8 +430,12 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
   }
 
   // Adaptive Estimation Velocity (Observed progress rate)
-  // Active step details
-  const activeStep = STAGES.find(s => s.stageKey === currentStage) || STAGES[0];
+  // Active 5-phase summary for Apple-style deck
+  const activePhaseIdx = PIPELINE_PHASES.findIndex(
+    (p) => currentStageIndex >= p.minOrder && currentStageIndex <= p.maxOrder
+  );
+  const currentPhaseNumber = isCompleted ? 5 : activePhaseIdx >= 0 ? activePhaseIdx + 1 : 1;
+  const activePhase = PIPELINE_PHASES[currentPhaseNumber - 1] || PIPELINE_PHASES[0];
 
   return (
     <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in duration-200">
@@ -461,42 +516,47 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
           </div>
         </div>
 
-        {/* Real-time Dynamic Progress & Estimated Timer Dashboard */}
-        <div className="rounded-2xl border border-slate-200/80 bg-gradient-to-b from-slate-50/80 to-white p-5 space-y-4 shadow-2xs">
+        {/* Apple-style Minimal Progress Deck */}
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 space-y-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           
-          {/* Top Timer Metrics Row */}
+          {/* Top Metrics Row */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             
-            {/* Left: Current Step & Percentage */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-blue-600 text-white font-extrabold text-sm flex items-center justify-center shadow-md shadow-blue-500/20">
+            {/* Left: Current Step (out of 5) & Percentage */}
+            <div className="flex items-center gap-3.5">
+              <div
+                className={`w-10 h-10 rounded-full font-semibold text-xs tabular-nums flex items-center justify-center shrink-0 transition-colors ${
+                  isCompleted
+                    ? 'bg-emerald-600 text-white'
+                    : isFailed
+                      ? 'bg-red-600 text-white'
+                      : 'bg-slate-900 text-white'
+                }`}
+              >
                 {isCompleted ? (
-                  <Check className="w-5 h-5 stroke-[3]" />
+                  <Check className="w-4.5 h-4.5 stroke-[2.5]" />
                 ) : (
                   <span>{progressPercentage}%</span>
                 )}
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
-                    {isCompleted 
-                      ? 'Analysis Completed Successfully' 
-                      : isFailed 
-                        ? 'Analysis Interrupted' 
-                        : (
-                          <>
-                            Step {Math.min(22, Math.max(1, currentStageIndex))} of 22:{' '}
-                            <TextShimmer duration={2.2} baseColor="rgba(15, 23, 42, 0.45)" highlightColor="#0f172a">
-                              {activeStep.title}
-                            </TextShimmer>
-                          </>
-                        )}
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    {isCompleted ? '5 of 5' : `Step ${currentPhaseNumber} of 5`}
+                  </span>
+                  <span className="text-slate-300">·</span>
+                  <h3 className="text-sm font-semibold text-slate-900 tracking-tight truncate">
+                    {isCompleted
+                      ? 'Analysis Complete'
+                      : isFailed
+                        ? 'Analysis Interrupted'
+                        : activePhase.title}
                   </h3>
                 </div>
-                <p className="text-[11px] text-slate-500 line-clamp-1">
-                  {isCompleted 
-                    ? 'All symbols, graph relationships, vector embeddings & AI models ready.'
-                    : activeStep.description}
+                <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">
+                  {isCompleted
+                    ? 'All symbols, dependency graphs, embeddings, and AI insights are ready.'
+                    : activePhase.description}
                 </p>
               </div>
             </div>
@@ -508,46 +568,34 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                 initialSeconds={elapsedSeconds}
                 isRunning={isRunning}
                 isCompleted={isCompleted}
-                className="text-base"
               />
             </div>
           </div>
 
-          {/* Animated Gradient Progress Bar */}
+          {/* Crisp Hairline Progress Track */}
           <div className="space-y-1.5">
-            <div className="w-full h-2.5 bg-slate-200/80 rounded-full overflow-hidden p-0.5 relative">
-              <div 
-                className={`h-full rounded-full transition-all duration-700 ease-out relative ${
+            <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ease-out ${
                   isCompleted
                     ? 'bg-emerald-500'
                     : isFailed
                       ? 'bg-red-500'
-                      : 'bg-blue-600'
+                      : 'bg-slate-900'
                 }`}
                 style={{ width: `${progressPercentage}%` }}
-              >
-                {/* Shimmer highlight animation while running */}
-                {isRunning && (
-                  <div 
-                    className="absolute inset-0 bg-white/25 rounded-full animate-pulse"
-                  />
-                )}
-              </div>
+              />
             </div>
 
-            {/* Sub-label showing adaptive status */}
-            <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span className="flex items-center gap-1">
-                <Gauge className="w-3 h-3 text-slate-400" />
-                <span>
-                  {isRunning 
-                    ? `Adaptive timer tuned for ${repository.language || 'source'} codebase`
-                    : isCompleted 
-                      ? `Full pipeline finished in ${formatDuration(elapsedSeconds)}`
-                      : 'Analysis stopped'}
-                </span>
+            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-0.5">
+              <span>
+                {isRunning
+                  ? `${repository.language || 'Source'} repository`
+                  : isCompleted
+                    ? `Finished in ${formatDuration(elapsedSeconds)}`
+                    : 'Analysis stopped'}
               </span>
-              <span className="font-semibold text-slate-600">
+              <span className="font-medium tabular-nums text-slate-500">
                 {progressPercentage}%
               </span>
             </div>
@@ -620,34 +668,41 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
           </div>
         )}
 
-        {/* Stage-Based Progress Checklist */}
+        {/* Stage-Based Progress Checklist (5 Phases) */}
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Pipeline Stages (22 Steps)
+              Pipeline Stages (5 Steps)
             </h2>
             <span className="text-[11px] font-semibold text-slate-500">
-              {isCompleted ? '22 / 22 Completed' : `${Math.min(22, Math.max(0, currentStageIndex - 1))} Completed`}
+              {isCompleted
+                ? '5 / 5 Completed'
+                : `${PIPELINE_PHASES.filter(p => !isFailed && currentStageIndex > p.maxOrder).length} / 5 Completed`}
             </span>
           </div>
 
           <div className="space-y-3">
-            {STAGES.map((step, index) => {
-              const stepIndex = index + 1;
-              const isStepDone = !isFailed && currentStageIndex >= stepIndex;
-              const isStepActive = isRunning && (currentStageIndex === stepIndex - 1 || (currentStageIndex === 0 && index === 0));
+            {PIPELINE_PHASES.map((phase, index) => {
+              const isStepDone = isCompleted || (!isFailed && currentStageIndex > phase.maxOrder);
+              const isStepActive =
+                isRunning &&
+                !isStepDone &&
+                ((currentStageIndex >= phase.minOrder && currentStageIndex <= phase.maxOrder) ||
+                  (currentStageIndex === 0 && index === 0));
+              const isPhaseFailed =
+                isFailed && currentStageIndex >= phase.minOrder && currentStageIndex <= phase.maxOrder;
 
-              const Icon = step.icon;
+              const Icon = phase.icon;
 
               return (
                 <div
-                  key={step.id}
+                  key={phase.id}
                   className={`p-4 rounded-2xl border transition-all duration-300 flex items-start gap-4 ${
                     isStepDone
                       ? 'bg-emerald-50/40 border-emerald-200/80 shadow-2xs'
                       : isStepActive
                         ? 'bg-blue-50/40 border-blue-300 shadow-[0_4px_16px_rgba(37,99,235,0.06)] ring-1 ring-blue-400'
-                        : isFailed && currentStageIndex === stepIndex - 1
+                        : isPhaseFailed
                           ? 'bg-red-50/40 border-red-200'
                           : 'bg-slate-50/50 border-slate-200/60 opacity-60'
                   }`}
@@ -662,7 +717,7 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                       <div className="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-2xs animate-pulse">
                         <Loader2 className="w-4 h-4 animate-spin stroke-[2.5]" />
                       </div>
-                    ) : isFailed && currentStageIndex === stepIndex - 1 ? (
+                    ) : isPhaseFailed ? (
                       <div className="w-7 h-7 rounded-full bg-red-600 text-white flex items-center justify-center">
                         <AlertCircle className="w-4 h-4 stroke-[2.5]" />
                       </div>
@@ -690,7 +745,7 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                             ? 'text-blue-950 font-extrabold' 
                             : 'text-slate-600'
                       }`}>
-                        {step.title}
+                        {phase.title}
                       </h3>
                     </div>
                     <p className={`text-xs mt-0.5 ${
@@ -700,7 +755,7 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                           ? 'text-blue-800' 
                           : 'text-slate-400'
                     }`}>
-                      {step.description}
+                      {phase.description}
                     </p>
                   </div>
                 </div>
