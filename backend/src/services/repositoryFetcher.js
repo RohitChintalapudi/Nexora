@@ -127,7 +127,7 @@ export class RepositoryFetcher {
       const targetPath = path.resolve(canonicalDest, entryName);
 
       // Security: Prevent Zip-Slip vulnerability
-      if (!targetPath.startsWith(canonicalDest)) {
+      if (targetPath !== canonicalDest && !targetPath.startsWith(canonicalDest + path.sep)) {
         throw new Error(`Security Violation: Malicious archive entry detected '${entryName}'`);
       }
 

@@ -194,7 +194,7 @@ export class FileScanner {
         const resolvedPath = path.resolve(entryFullPath);
 
         // Security: Prevent symlinks or crafted archives from escaping root
-        if (!resolvedPath.startsWith(canonicalRoot)) {
+        if (resolvedPath !== canonicalRoot && !resolvedPath.startsWith(canonicalRoot + path.sep)) {
           console.warn(`⚠️ Path traversal attempt blocked: ${entryFullPath}`);
           continue;
         }
